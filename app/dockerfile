@@ -1,0 +1,65 @@
+# ESTÁGIO 1: Builder (Compilação de dependências C/C++ e wheels)
+FROM python:3.12 AS builder
+
+ENV PYTHONDONTWRITEBYTECODE=1 \
+    PYTHONUNBUFFERED=1 \
+    PIP_NO_CACHE_DIR=1
+
+# Instala compiladores necessários apenas durante o build (gcc, g++)
+RUN apt-get update && apt-get install -y --no-install-recommends \
+    build-essential \
+    gcc \
+    g++ \
+    && rm -rf /var/lib/apt/lists/*
+
+# Cria ambiente virtual isolado
+RUN python -m venv /opt/venv
+ENV PATH="/opt/venv/bin:$PATH"
+
+# Copia e instala dependências (tsfresh, mlflow-skinny, onnxruntime, fastapi)
+COPY requirements.txt .
+RUN pip install --upgrade pip && \
+    pip install -r requirements.txt
+
+# ESTÁGIO 2: Runtime (Imagem leve e segura para produção na planta)
+
+FROM python:3.12-slim AS runtime
+
+# Variáveis críticas para performance e segurança em container:
+# NUMBA_CACHE_DIR evita erro de permissão ao rodar tsfresh com usuário não-root
+# OMP_NUM_THREADS evita contenção de threads em CPUs limitadas pelo Docker
+ENV PYTHONDONTWRITEBYTECODE=1 \
+    PYTHONUNBUFFERED=1 \
+    PATH="/opt/venv/bin:$PATH" \
+    NUMBA_CACHE_DIR=/tmp/numba_cache \
+    OMP_NUM_THREADS=2 \
+    MLFLOW_TRACKING_URI="http://refinaria.local" \
+    MODEL_URI="models:/caldeira-manutencao-preditiva/Production"
+
+# Instala apenas curl para o healthcheck
+RUN apt-get update && apt-get install -y --no-install-recommends \
+    curl \
+    && rm -rf /var/lib/apt/lists/*
+
+# Cria usuário não-root por segurança industrial (CIS Docker Benchmark)
+RUN groupadd -r mlops && useradd -r -g mlops -d /app -s /sbin/nologin mlops
+
+WORKDIR /app
+
+# Copia apenas o ambiente virtual já compilado do estágio builder
+COPY --from=builder /opt/venv /opt/venv
+
+# Copia o código da API de inferência e cria diretório de cache offline
+COPY --chown=mlops:mlops ./app /app
+RUN mkdir -p /app/model_cache /tmp/numba_cache && \
+    chown -R mlops:mlops /app/model_cache /tmp/numba_cache
+
+USER mlops
+
+EXPOSE 8000
+
+# Healthcheck verifica se a API e o modelo carregado estão respondendo
+HEALTHCHECK --interval=30s --timeout=5s --start-period=20s --retries=3 \CMD curl -f http://localhost:8000/health || exit 1
+
+# Inicia o servidor FastAPI com Uvicorn
+CMD ["uvicorn", "main:app", "--host", "0.0.0.0", "--port", "8000", "--workers", "2"]

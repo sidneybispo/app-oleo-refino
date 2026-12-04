@@ -1,0 +1,15 @@
+pydantic
+fastapi
+mlflow
+pandas
+uvicorn
+python-dotenv
+python-dateutil
+python-multipart
+joblib
+numpy
+torch
+scikit-learn
+pytest
+onnxruntime
+tsfresh
