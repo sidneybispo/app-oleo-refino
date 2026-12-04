@@ -29,7 +29,7 @@ Time-Series Split: Nunca se usa K-Fold aleatório. A divisão entre treino, vali
 
 
 
-Agora, um ponto crítico: após extrair centenas de features com tsfresh, como lidei com a seleção de features em produção. Foi usado técnica de redução de dimensionalidade (PCA, SelectKBest, importância de árvores) e, mais importante, garantindo que as features selecionadas no treino permanecessem estáveis e relevantes no re-treinamento contínuo com MLflow.
+Agora, um ponto crítico: após extrair centenas de features com tsfresh,lidei com a seleção de features em produção. Foi usado técnica de redução de dimensionalidade (PCA, SelectKBest, importância de árvores) e, mais importante, garantindo que as features selecionadas no treino permanecessem estáveis e relevantes no re-treinamento contínuo com MLflow.
 
 
 Para lidar com a explosão de dimensionalidade do tsfresh e garantir estabilidade em produção durante ciclos de re-treinamento contínuo (CT), a estratégia ideal combina filtragem estatística em cascata, rastreamento de artefatos no MLflow e monitoramento de deriva (drift).
